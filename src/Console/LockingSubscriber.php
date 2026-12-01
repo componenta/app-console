@@ -8,9 +8,11 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Event\ConsoleTerminateEvent;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
+use WeakMap;
 
 /**
  * Locking subscriber to prevent parallel command execution
@@ -41,7 +43,8 @@ use Symfony\Component\Lock\LockInterface;
  */
 final class LockingSubscriber implements EventSubscriberInterface
 {
-    private ?LockInterface $lock = null;
+    /** @var WeakMap<InputInterface, LockInterface> */
+    private readonly WeakMap $locks;
 
     /** @var list<string> */
     private readonly array $commands;
@@ -59,6 +62,7 @@ final class LockingSubscriber implements EventSubscriberInterface
         private readonly int $ttl = 3600,
     ) {
         $this->commands = $commands;
+        $this->locks = new WeakMap();
     }
 
     /**
@@ -86,24 +90,23 @@ final class LockingSubscriber implements EventSubscriberInterface
     {
         $command = $event->getCommand();
 
-        if (!$this->shouldLock($command)) {
-            return;
-        }
-
-        if ($command === null) {
+        if ($command === null || !$this->shouldLock($command)) {
             return;
         }
 
         $lockName = 'console_' . $command->getName();
-        $this->lock = $this->lockFactory->createLock($lockName, $this->ttl);
+        $lock = $this->lockFactory->createLock($lockName, $this->ttl);
 
-        if (!$this->lock->acquire()) {
+        if (!$lock->acquire()) {
             $event->getOutput()->writeln(sprintf(
                 '<error>Command "%s" is already running</error>',
                 $command->getName(),
             ));
             $event->disableCommand();
+            return;
         }
+
+        $this->locks[$event->getInput()] = $lock;
     }
 
     /**
@@ -113,26 +116,22 @@ final class LockingSubscriber implements EventSubscriberInterface
      */
     public function onTerminate(ConsoleTerminateEvent $event): void
     {
-        $this->lock?->release();
-        $this->lock = null;
+        $input = $event->getInput();
+        $lock = $this->locks[$input] ?? null;
+        if ($lock !== null) {
+            unset($this->locks[$input]);
+            $lock->release();
+        }
     }
 
     /**
      * Check if command should be locked
      *
-     * @param Command|null $command Command instance
+     * @param Command $command Command instance
      * @return bool True if locking should be applied
      */
-    private function shouldLock(?Command $command): bool
+    private function shouldLock(Command $command): bool
     {
-        if ($command === null) {
-            return false;
-        }
-
-        if ($this->commands === []) {
-            return true;
-        }
-
-        return in_array($command->getName(), $this->commands, true);
+        return $this->commands === [] || in_array($command->getName(), $this->commands, true);
     }
 }
