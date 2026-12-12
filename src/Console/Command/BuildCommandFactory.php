@@ -13,7 +13,7 @@ final class BuildCommandFactory
 {
     public function __invoke(ContainerValue $container): BuildCommand
     {
-        $paths = $container->get(PathResolverInterface::class, PathResolverInterface::class);
+        $paths = $container->service(PathResolverInterface::class);
         $environment = $container->config->environment;
 
         return new BuildCommand(

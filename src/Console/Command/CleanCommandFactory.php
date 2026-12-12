@@ -12,7 +12,7 @@ final class CleanCommandFactory
 {
     public function __invoke(ContainerValue $container): CleanCommand
     {
-        $paths = $container->get(PathResolverInterface::class, PathResolverInterface::class);
+        $paths = $container->service(PathResolverInterface::class);
 
         return new CleanCommand(static function () use ($paths): void {
             ApplicationBuildRunner::clean($paths);

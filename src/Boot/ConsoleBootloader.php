@@ -53,7 +53,7 @@ final class ConsoleBootloader implements BootloaderInterface
         $app = $context->target(ConsoleBootTargetInterface::class);
 
         foreach ($this->configuredCommandIds($context) as $entryId) {
-            $command = $context->container->get($entryId, Command::class);
+            $command = $context->container->service($entryId, Command::class);
 
             $this->commands->register($app, $command);
         }
@@ -79,7 +79,7 @@ final class ConsoleBootloader implements BootloaderInterface
                 continue;
             }
 
-            $command = $context->container->get($class->fullyQualifiedName, Command::class);
+            $command = $context->container->service($class->fullyQualifiedName, Command::class);
 
             $aliases = explode('|', $asCommand->name);
             $name = array_shift($aliases);
@@ -146,9 +146,7 @@ final class ConsoleBootloader implements BootloaderInterface
     {
         $c = $context->container;
 
-        return $c->has(ClassIteratorInterface::class)
-            ? $c->get(ClassIteratorInterface::class, ClassIteratorInterface::class)
-            : null;
+        return $c->findService(ClassIteratorInterface::class);
     }
 
     private static function validMap(?array $map): bool

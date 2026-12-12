@@ -16,8 +16,8 @@ final class ConsoleBootloaderFactory
     {
         $map = null;
         if ($container->has(AppConfigKey::PREPARED_BUILD)) {
-            $map = $container->get(AppConfigKey::PREPARED_BUILD, PreparedBuild::class)->read(ConsoleCommandBuilder::ARTIFACT);
+            $map = $container->service(AppConfigKey::PREPARED_BUILD, PreparedBuild::class)->read(ConsoleCommandBuilder::ARTIFACT);
         }
-        return new ConsoleBootloader($container->get(ConsoleCommandRegistryInterface::class, ConsoleCommandRegistryInterface::class), $map);
+        return new ConsoleBootloader($container->service(ConsoleCommandRegistryInterface::class), $map);
     }
 }

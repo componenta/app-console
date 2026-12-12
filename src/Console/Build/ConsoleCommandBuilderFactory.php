@@ -13,7 +13,7 @@ final class ConsoleCommandBuilderFactory
     public function __invoke(ContainerValue $container): ConsoleCommandBuilder
     {
         return new ConsoleCommandBuilder(
-            $container->get(AppConfigKey::DISCOVERY_SOURCE, ClassIteratorInterface::class),
+            $container->service(AppConfigKey::DISCOVERY_SOURCE, ClassIteratorInterface::class),
         );
     }
 }
