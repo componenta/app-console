@@ -65,7 +65,9 @@ Use the full command names `app:build` and `app:clean` for deployment. `BuildCon
 
 `ApplicationBuildRunner` selects source before configuration providers are invoked and creates a fresh container. It never runs runtime bootloaders. Newly added `#[AsConfig]` providers and removed source declarations are reflected in the **first** rebuild, without a preceding clean. Providers still execute at build time to define the build; the complete Config object and live services are not serialized. Structural inputs used by domain maps must stay consistent with the release/profile identity.
 
-`ConsoleCommandBuilder::build(BuildContext $build)` writes the versioned `console.commands` artifact. It records attribute membership only. At runtime, the bootloader reads the `PreparedBuild` selected at bootstrap through `AppConfigKey::PREPARED_BUILD`; command construction, attribute instantiation, aliases and configured-command precedence remain unchanged. Missing or invalid optional maps use the original reflection path. An empty map is a valid prepared result.
+`ConsoleCommandBuilder::build(BuildContext $build)` writes the versioned `console.commands` artifact. It records attribute membership only. At runtime, the bootloader reads the `PreparedBuild` selected at bootstrap through `AppConfigKey::PREPARED_BUILD`; command construction, attribute instantiation, aliases and configured-command precedence remain unchanged. Missing or invalid optional maps use the original reflection path. A required map must have non-empty string keys and boolean values. An invalid entry stops bootstrap. An empty map is valid.
+
+The bootloader uses the command’s actual name after `setName()` to avoid adding duplicate usage examples.
 
 Custom hosts that pass a command map directly to `ConsoleBootloader` get the same snapshot semantics: changing caller-owned references after construction cannot change the accepted command membership.
 

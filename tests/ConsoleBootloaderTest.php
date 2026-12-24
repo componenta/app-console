@@ -108,6 +108,33 @@ it('registers configured and discovered commands with the same semantics in ever
     ]);
 })->with(['development', 'production']);
 
+#[AsCommand(name: 'demo', usages: ['--dry-run'])]
+final class ConsoleBootloaderPrefixedCommand extends Command
+{
+    public function setName(string $name): static
+    {
+        return parent::setName('dev:' . $name);
+    }
+}
+
+it('keeps a single usage when the command changes its own name', function (): void {
+    $target = new ConsoleBootloaderTestTarget();
+    $container = new ConsoleBootloaderTestContainer([
+        ConsoleBootloaderPrefixedCommand::class => new ConsoleBootloaderPrefixedCommand(),
+        ClassIteratorInterface::class => new ClassIterator([
+            __FILE__ => new ClassInfo(ConsoleBootloaderPrefixedCommand::class),
+        ]),
+    ]);
+
+    (new ConsoleBootloader(new ConsoleCommandRegistry()))->boot(new BootContext(
+        new ContainerValue($container, new Config([], new Environment([]))),
+        Scope::CLI,
+        $target,
+    ));
+
+    expect($target->commands[0]->getUsages())->toBe(['dev:demo --dry-run']);
+});
+
 it('captures command membership independently of caller-owned references', function (bool $included, bool $replacement, array $expected): void {
     $map = [ConsoleBootloaderDiscoveredCommand::class => &$included];
     $bootloader = new ConsoleBootloader(new ConsoleCommandRegistry(), $map);

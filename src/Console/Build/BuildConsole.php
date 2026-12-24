@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Componenta\App\Console\Build;
 
 use Componenta\App\Build\ApplicationBuildRunner;
-use Componenta\App\Build\PreparedBuild;
-use Componenta\App\Console\Command\BuildCommand;
+use Componenta\App\Console\Command\BuildCommandFactory;
 use Componenta\App\Console\Command\CleanCommand;
 use Componenta\Stdlib\PathResolverInterface;
 use Symfony\Component\Console\Application;
@@ -34,10 +33,7 @@ final class BuildConsole
         $application = new Application('Componenta');
         $application->setAutoExit(false);
         $application->addCommands([
-            new BuildCommand(static fn (): PreparedBuild => ApplicationBuildRunner::build(
-                $paths,
-                static fn () => require $paths->resolve('config/config.php'),
-            )),
+            BuildCommandFactory::create($paths),
             new CleanCommand(static function () use ($paths): void {
                 ApplicationBuildRunner::clean($paths);
             }),

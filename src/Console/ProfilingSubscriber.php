@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Componenta\App\Console;
 
+use Componenta\Clock\MonotonicClock;
+use Componenta\Clock\MonotonicClockInterface;
+use Componenta\Clock\Stopwatch;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Event\ConsoleTerminateEvent;
@@ -32,7 +35,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  */
 final class ProfilingSubscriber implements EventSubscriberInterface
 {
-    private float $startTime;
+    private ?Stopwatch $stopwatch = null;
     private int $startMemory;
 
     /**
@@ -42,6 +45,7 @@ final class ProfilingSubscriber implements EventSubscriberInterface
      */
     public function __construct(
         private readonly int $verbosity = OutputInterface::VERBOSITY_VERBOSE,
+        private readonly MonotonicClockInterface $clock = new MonotonicClock(),
     ) {
     }
 
@@ -65,7 +69,7 @@ final class ProfilingSubscriber implements EventSubscriberInterface
      */
     public function onCommand(ConsoleCommandEvent $event): void
     {
-        $this->startTime = hrtime(true);
+        $this->stopwatch = new Stopwatch($this->clock);
         $this->startMemory = memory_get_usage(true);
     }
 
@@ -80,11 +84,13 @@ final class ProfilingSubscriber implements EventSubscriberInterface
     {
         $output = $event->getOutput();
 
-        if ($output->getVerbosity() < $this->verbosity) {
+        $stopwatch = $this->stopwatch;
+        $this->stopwatch = null;
+        if ($stopwatch === null || $output->getVerbosity() < $this->verbosity) {
             return;
         }
 
-        $duration = (hrtime(true) - $this->startTime) / 1_000_000;
+        $duration = $stopwatch->stop() / 1_000_000;
         $memoryUsed = memory_get_usage(true) - $this->startMemory;
         $memoryPeak = memory_get_peak_usage(true);
 

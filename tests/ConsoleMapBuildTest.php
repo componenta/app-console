@@ -40,6 +40,38 @@ final class MappedConsoleExample extends Command
     }
 }
 
+function removeConsoleBuildFixture(string $root): void
+{
+    (new \Symfony\Component\Filesystem\Filesystem())->remove($root);
+}
+
+it('rejects malformed entries in a required console map', function (array $map): void {
+    $root = sys_get_temp_dir() . '/componenta_console_map_' . bin2hex(random_bytes(8));
+    mkdir($root, 0700, true);
+    try {
+        $paths = new PathResolver($root);
+        $environment = new Environment([]);
+        $store = ConfigFactory::buildStore($paths, $environment);
+        $build = $store->begin();
+        $build->write(ConsoleCommandBuilder::ARTIFACT, $map);
+        $store->publish($build);
+
+        $result = ConfigFactory::create($paths, new ConfigDefinition(
+            providers: [new \Componenta\App\ConfigProvider(), new \Componenta\App\Console\ConfigProvider()],
+        ), $environment, requiredArtifacts: [ConsoleCommandBuilder::ARTIFACT]);
+        $container = (new ContainerFactory())->create($result->config, $result->dependencies);
+
+        expect(fn () => $container->get(ConsoleBootloader::class))
+            ->toThrow(RuntimeException::class, 'console.commands');
+    } finally {
+        removeConsoleBuildFixture($root);
+    }
+})->with([
+    'numeric key' => [[0 => true]],
+    'empty key' => [['' => true]],
+    'non-boolean value' => [[MappedConsoleExample::class => 'no']],
+]);
+
 it('builds console discovery lazily and preserves command metadata and execution through real DI', function (): void {
     $root = sys_get_temp_dir() . '/componenta_console_map_' . bin2hex(random_bytes(8));
     mkdir($root . '/src', 0700, true);
@@ -110,8 +142,6 @@ it('builds console discovery lazily and preserves command metadata and execution
         expect((new CommandTester($load()->get(BuildCommand::class)))->execute([]))->toBe(0);
         expect($run($load()))->toBe($expected);
     } finally {
-        $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
-        foreach ($entries as $entry) { $entry->isDir() ? rmdir($entry->getPathname()) : unlink($entry->getPathname()); }
-        rmdir($root);
+        removeConsoleBuildFixture($root);
     }
 });

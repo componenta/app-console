@@ -49,14 +49,7 @@ function buildConsoleFixture(): string
 
 function removeBuildConsoleFixture(string $root): void
 {
-    $entries = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::CHILD_FIRST,
-    );
-    foreach ($entries as $entry) {
-        $entry->isDir() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
-    }
-    rmdir($root);
+    (new \Symfony\Component\Filesystem\Filesystem())->remove($root);
 }
 
 it('dispatches ordinary commands without loading build configuration', function (): void {

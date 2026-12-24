@@ -26,9 +26,7 @@ it('publishes an empty command map and retains it for pinned workers after clean
             ->and($orchestrator->build()->generation)->not->toBe($prepared->generation);
     } finally {
         if (is_dir($root)) {
-            $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
-            foreach ($entries as $entry) { $entry->isDir() ? rmdir($entry->getPathname()) : unlink($entry->getPathname()); }
-            rmdir($root);
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($root);
         }
     }
 });

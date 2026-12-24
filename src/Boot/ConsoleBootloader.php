@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\App\Boot;
 
 use Componenta\App\Boot\Target\ConsoleBootTargetInterface;
+use Componenta\App\Console\Build\ConsoleCommandBuilder;
 use Componenta\App\Console\ConfigKey as ConsoleConfigKey;
 use Componenta\App\Console\ConsoleCommandRegistryInterface;
 use Componenta\App\Scope;
@@ -27,17 +28,19 @@ final class ConsoleBootloader implements BootloaderInterface
 {
     use ScopedBootloaderSupport;
 
-    /** @var array<class-string, bool>|null */
+    /** @var array<non-empty-string, bool>|null */
     private readonly ?array $commandMap;
 
+    /** @param array<array-key, mixed>|null $commandMap */
     public function __construct(
         private readonly ConsoleCommandRegistryInterface $commands,
         ?array $commandMap = null,
+        bool $requireCommandMap = false,
     ) {
-        // Keep validated metadata independent of caller-owned reference slots.
-        $this->commandMap = self::validMap($commandMap)
-            ? array_map(static fn (bool $isCommand): bool => $isCommand, $commandMap)
-            : null;
+        $this->commandMap = self::snapshotMap($commandMap);
+        if ($requireCommandMap && $this->commandMap === null) {
+            throw new RuntimeException(sprintf('Required build artifact "%s" contains an invalid console command map.', ConsoleCommandBuilder::ARTIFACT));
+        }
     }
 
     public Scopes $scopes {
@@ -87,8 +90,18 @@ final class ConsoleBootloader implements BootloaderInterface
                 $command->setHidden(true);
                 $name = array_shift($aliases);
             }
+            if ($name === null || $name === '') {
+                throw new RuntimeException(sprintf('Missing console command name for %s.', $class->fullyQualifiedName));
+            }
             $command->setName($name);
-            $command->setAliases(array_values(array_unique([...$command->getAliases(), ...$aliases])));
+            $uniqueAliases = [];
+            foreach ([...$command->getAliases(), ...$aliases] as $alias) {
+                if (!is_string($alias)) {
+                    throw new RuntimeException(sprintf('Aliases for command "%s" must be strings.', $name));
+                }
+                $uniqueAliases[$alias] = $alias;
+            }
+            $command->setAliases(array_values($uniqueAliases));
 
             if ($asCommand->description !== null) {
                 $command->setDescription($asCommand->description);
@@ -99,9 +112,10 @@ final class ConsoleBootloader implements BootloaderInterface
             }
 
             if ($asCommand->usages !== []) {
+                $commandName = $command->getName()
+                    ?? throw new RuntimeException(sprintf('Missing console command name for %s.', $class->fullyQualifiedName));
                 foreach ($asCommand->usages as $usage) {
-                    $normalized = str_starts_with($usage, $command->getName())
-                        ? $usage : $command->getName() . ' ' . $usage;
+                    $normalized = str_starts_with($usage, $commandName) ? $usage : $commandName . ' ' . $usage;
                     if (!in_array($normalized, $command->getUsages(), true)) {
                         $command->addUsage($usage);
                     }
@@ -149,12 +163,25 @@ final class ConsoleBootloader implements BootloaderInterface
         return $c->findService(ClassIteratorInterface::class);
     }
 
-    private static function validMap(?array $map): bool
+    /**
+     * Copy values without retaining caller-owned references. Reject the entire map
+     * if any entry is invalid.
+     *
+     * @param array<array-key, mixed>|null $map
+     * @return array<non-empty-string, bool>|null
+     */
+    private static function snapshotMap(?array $map): ?array
     {
-        if ($map === null) { return false; }
-        foreach ($map as $class => $isCommand) {
-            if (!is_string($class) || $class === '' || !is_bool($isCommand)) { return false; }
+        if ($map === null) {
+            return null;
         }
-        return true;
+        $snapshot = [];
+        foreach ($map as $class => $isCommand) {
+            if (!is_string($class) || $class === '' || !is_bool($isCommand)) {
+                return null;
+            }
+            $snapshot[$class] = $isCommand;
+        }
+        return $snapshot;
     }
 }

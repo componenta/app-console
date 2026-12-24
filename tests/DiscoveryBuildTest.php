@@ -104,10 +104,6 @@ it('builds discovery without changing providers and uses the prepared iterator f
         expect((new CommandTester($rebuild->get(BuildCommand::class)))->execute([]))->toBe(0)
             ->and($load()->config->get('order'))->toBe(['attribute', 'attribute-second', 'added', 'file-one', 'between', 'file-two']);
     } finally {
-        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
-        foreach ($files as $file) {
-            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
-        }
-        rmdir($root);
+        (new \Symfony\Component\Filesystem\Filesystem())->remove($root);
     }
 });

@@ -14,10 +14,12 @@ final class ConsoleBootloaderFactory
 {
     public function __invoke(ContainerValue $container): ConsoleBootloader
     {
-        $map = null;
-        if ($container->has(AppConfigKey::PREPARED_BUILD)) {
-            $map = $container->service(AppConfigKey::PREPARED_BUILD, PreparedBuild::class)->read(ConsoleCommandBuilder::ARTIFACT);
-        }
-        return new ConsoleBootloader($container->service(ConsoleCommandRegistryInterface::class), $map);
+        $prepared = $container->findService(AppConfigKey::PREPARED_BUILD, PreparedBuild::class);
+
+        return new ConsoleBootloader(
+            $container->service(ConsoleCommandRegistryInterface::class),
+            $prepared?->read(ConsoleCommandBuilder::ARTIFACT),
+            requireCommandMap: $prepared?->isRequired(ConsoleCommandBuilder::ARTIFACT) ?? false,
+        );
     }
 }
