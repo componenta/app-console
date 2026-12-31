@@ -11,6 +11,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
 it('keeps the outer command locked until its own termination', function (array $lockedCommands): void {
@@ -58,3 +59,45 @@ it('disables a command when its lock is already held', function (): void {
         ->and($held->isAcquired())->toBeTrue();
     $held->release();
 });
+
+it('does not request locks for unresolved or excluded commands', function (): void {
+    $factory = $this->createMock(LockFactory::class);
+    $factory->expects($this->never())->method('createLock');
+    $subscriber = new LockingSubscriber($factory, ['01']);
+    $input = new ArrayInput([]);
+    $output = new BufferedOutput();
+    $unresolved = new ConsoleCommandEvent(null, $input, $output);
+    $excluded = new ConsoleCommandEvent(new Command('1'), $input, $output);
+
+    $subscriber->onCommand($unresolved);
+    $subscriber->onCommand($excluded);
+
+    expect($unresolved->commandShouldRun())->toBeTrue()
+        ->and($excluded->commandShouldRun())->toBeTrue()
+        ->and($output->fetch())->toBe('');
+});
+
+it('passes the configured lifetime to the lock factory and explicitly releases a retained lock', function (?int $ttl, float $expected): void {
+    $factory = new class(new InMemoryStore()) extends LockFactory {
+        public ?SharedLockInterface $lock = null;
+        public ?float $lifetime = null;
+
+        public function createLock(string $resource, ?float $ttl = 300.0, bool $autoRelease = true): SharedLockInterface
+        {
+            $this->lifetime = $ttl;
+
+            return $this->lock = parent::createLock($resource, $ttl, false);
+        }
+    };
+    $subscriber = $ttl === null ? new LockingSubscriber($factory) : new LockingSubscriber($factory, ttl: $ttl);
+    $command = new Command('fixture:retained');
+    $input = new ArrayInput([]);
+    $output = new BufferedOutput();
+
+    $subscriber->onCommand(new ConsoleCommandEvent($command, $input, $output));
+    expect($factory->lifetime)->toBe($expected)
+        ->and($factory->lock->isAcquired())->toBeTrue();
+
+    $subscriber->onTerminate(new ConsoleTerminateEvent($command, $input, $output, 0));
+    expect($factory->lock->isAcquired())->toBeFalse();
+})->with([[null, 3600.0], [45, 45.0]]);
